@@ -32,7 +32,9 @@ func _ready() -> void:
 	_sprite.region_enabled = true
 	_sprite.pixel_size = PX
 	_sprite.alpha_cut = SpriteBase3D.ALPHA_CUT_OPAQUE_PREPASS
-	_sprite.position = Vector3(0, -0.05, 0.3)
+	# hangs a little BEHIND Flutte (negative z) so it never covers his face;
+	# the hit sphere stays at z = 0, so attacks still reach it
+	_sprite.position = Vector3(0, -0.05, -0.35)
 	add_child(_sprite)
 	_frame(0)
 	# a little string it hangs from
@@ -44,7 +46,7 @@ func _ready() -> void:
 	rope_mesh.material = rm
 	_rope = MeshInstance3D.new()
 	_rope.mesh = rope_mesh
-	_rope.position = Vector3(0, 1.4, 0.28)
+	_rope.position = Vector3(0, 1.4, -0.37)
 	add_child(_rope)
 	_t = randf() * 10.0
 

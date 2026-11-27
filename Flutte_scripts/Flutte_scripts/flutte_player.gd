@@ -57,6 +57,15 @@ signal rockets_changed(count: int)
 @export_group("Respawn")
 @export var kill_y := -10.0
 
+@export_group("Water")
+## Underwater levels: Flutte walks on the sand, sinks slowly, and every press of
+## JUMP is a swim stroke upward - so he can walk, hop, or swim anywhere.
+@export var water_mode := false
+@export var water_gravity_scale := 0.3
+@export var water_sink_speed := 3.0
+@export var water_jump_velocity := 7.0
+@export var swim_velocity := 5.6
+
 # --- art layout (pixels in panda_side.png; the art faces left) ---
 const PX := 0.0024602                 # same pixel size as the level's panda reference
 const SIZE := 1.2                     # Flutte is drawn 20% bigger than the reference picture
@@ -354,29 +363,40 @@ func _physics_process(delta: float) -> void:
 		velocity.y = move_toward(velocity.y, 0.0, 60.0 * delta)   # hover while firing
 	elif not on_floor:
 		var g := gravity * (fall_multiplier if velocity.y < 0.0 else 1.0)
-		velocity.y = maxf(velocity.y - g * delta, -max_fall_speed)
+		var fall_cap := max_fall_speed
+		if water_mode:
+			g = gravity * water_gravity_scale
+			fall_cap = water_sink_speed
+		velocity.y = maxf(velocity.y - g * delta, -fall_cap)
 
 	if on_floor:
 		_air_jumps_left = air_jumps
 	if beaming:
 		_jump_buf = 0.0
 	elif _jump_buf > 0.0 and _coyote > 0.0:
-		velocity.y = jump_velocity
+		velocity.y = water_jump_velocity if water_mode else jump_velocity
 		_jump_buf = 0.0
 		_coyote = 0.0
 		_squash = Vector2(0.86, 1.16)
-	elif not beaming and Input.is_action_just_pressed("flutte_jump") and not on_floor and _coyote <= 0.0 and _air_jumps_left > 0:
-		# double jump: a fresh boost upward with a front flip and a puff of air
-		_air_jumps_left -= 1
+	elif not beaming and Input.is_action_just_pressed("flutte_jump") and not on_floor and _coyote <= 0.0 and (_air_jumps_left > 0 or water_mode):
 		_jump_buf = 0.0
-		velocity.y = double_jump_velocity
-		_squash = Vector2(0.8, 1.2)
-		_flip_t = 0.0
+		if water_mode:
+			# swim stroke: as many as you like
+			velocity.y = swim_velocity
+			_squash = Vector2(0.88, 1.14)
+		else:
+			# double jump: a fresh boost upward with a front flip and a puff of air
+			_air_jumps_left -= 1
+			velocity.y = double_jump_velocity
+			_squash = Vector2(0.8, 1.2)
+			_flip_t = 0.0
 		_puff()
 	if Input.is_action_just_released("flutte_jump") and velocity.y > 0.0:
 		velocity.y *= jump_cut
 
 	var target := dir * (run_speed if running else walk_speed)
+	if water_mode:
+		target *= 0.85
 	if _knock_t > 0.0:
 		# knocked back: no steering until the shove is over
 		velocity.x = move_toward(velocity.x, 0.0, 9.0 * delta)

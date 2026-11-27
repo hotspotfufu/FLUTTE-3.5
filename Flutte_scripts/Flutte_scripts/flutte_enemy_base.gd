@@ -149,10 +149,33 @@ func move(delta: float) -> void:
 	if _knock_t > 0.0:
 		_knock_t -= delta
 		velocity.x = _knock_v * clampf(_knock_t / 0.22 + 0.3, 0.0, 1.0)
+	else:
+		_separate()
 	velocity.z = 0.0
 	_update_one_way()
 	move_and_slide()
 	global_position.z = 0.0
+
+
+## Enemies don't collide with each other, so two ninjas chasing Flutte used to
+## end up standing in exactly the same spot. This nudges them apart.
+const SEPARATION := 1.1
+const SEPARATION_PUSH := 2.0
+
+func _separate() -> void:
+	if dead:
+		return
+	for other in get_tree().get_nodes_in_group("enemies"):
+		if other == self or not (other is Node3D) or bool(other.get("dead")):
+			continue
+		var o := other as Node3D
+		var dx := global_position.x - o.global_position.x
+		if absf(dx) >= SEPARATION or absf(global_position.y - o.global_position.y) > 1.0:
+			continue
+		var away := signf(dx)
+		if away == 0.0:
+			away = 1.0 if get_instance_id() > o.get_instance_id() else -1.0
+		velocity.x += away * SEPARATION_PUSH * (1.0 - absf(dx) / SEPARATION)
 
 
 func player() -> Node3D:

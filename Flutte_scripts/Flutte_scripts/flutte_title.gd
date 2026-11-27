@@ -9,6 +9,7 @@ const SETTINGS := Rect2(900, 528, 260, 62)
 const QUIT := Rect2(940, 604, 180, 62)
 
 var _pic: TextureRect
+var _bars: ColorRect
 var _glow: Panel
 var _panel: PanelContainer
 var _t := 0.0
@@ -19,6 +20,13 @@ func _ready() -> void:
 	layer = 100
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	get_tree().paused = true
+	# upright phones show the whole picture between soft pink bars instead of
+	# cutting off the title and the menu
+	_bars = ColorRect.new()
+	_bars.color = Color(0.72, 0.2, 0.48)
+	_bars.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_bars.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_bars)
 	_pic = TextureRect.new()
 	_pic.texture = load(get_script().resource_path.get_base_dir() + "/flutte_title.jpg")
 	_pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -44,11 +52,15 @@ func _ready() -> void:
 func _map() -> Array:
 	var v := get_viewport().get_visible_rect().size
 	var sc := maxf(v.x / IMG.x, v.y / IMG.y)
+	if v.y > v.x:
+		sc = minf(v.x / IMG.x, v.y / IMG.y)
 	return [sc, (v - IMG * sc) * 0.5]
 
 
 func _process(delta: float) -> void:
 	_t += delta
+	var view := get_viewport().get_visible_rect().size
+	_pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED if view.y > view.x else TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	var m := _map()
 	var sc: float = m[0]
 	_glow.position = START.position * sc + (m[1] as Vector2)
@@ -87,6 +99,7 @@ func _start() -> void:
 	get_tree().paused = false
 	var tw := create_tween()
 	tw.tween_property(_pic, "modulate:a", 0.0, 0.6)
+	tw.parallel().tween_property(_bars, "modulate:a", 0.0, 0.6)
 	tw.tween_callback(queue_free)
 
 

@@ -23,6 +23,14 @@ const FIRE_RADIUS := 66.0
 const TOP_RADIUS := 34.0
 const RUN_PUSH := 0.85
 const DEAD_ZONE := 0.18
+## keeps the right-hand buttons clear of itch.io's fullscreen button,
+## which sits on top of the game in the bottom-right corner
+const CORNER_SAFE := Vector2(150.0, 170.0)
+## on phones the help text hides itself after this many seconds (? brings it back)
+const HELP_AUTO_HIDE := 8.0
+## a phone held upright squeezes the 1920-wide screen into a narrow one, so the
+## buttons are drawn this much bigger there
+const PORTRAIT_SCALE := 1.7
 
 var level: Node = null
 var controls_visible := false
@@ -46,6 +54,7 @@ var _time := 0.0
 var _hint: Label = null
 var _day_night: Node = null
 var _font: Font
+var _k := 1.0
 
 
 func _ready() -> void:
@@ -55,9 +64,9 @@ func _ready() -> void:
 	_font = ThemeDB.fallback_font
 	_canvas = Control.new()
 	_canvas.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_canvas.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_canvas.draw.connect(_draw_controls)
 	add_child(_canvas)
+	_fit_canvas()
 	_add_shortcut("flutte_toggle_help", KEY_H, JOY_BUTTON_BACK)
 	_add_shortcut("flutte_toggle_touch", KEY_T, -1)
 	_add_shortcut("flutte_day_night", KEY_N, -1)
@@ -74,10 +83,13 @@ func _hook_level() -> void:
 		return
 	_hint = level.get_node_or_null("HUD/Hint") as Label
 	if _hint:
-		_hint.offset_top = 96.0
+		_hint.offset_top = 96.0 * _k + (12.0 if _k > 1.0 else 0.0)
 		_hint.offset_right = 1880.0
-		_hint.add_theme_font_size_override("font_size", 24)
+		# phones shrink the 1920-wide screen a lot, so touch players get bigger text
+		_hint.add_theme_font_size_override("font_size", (58 if _k > 1.0 else 40) if controls_visible else 24)
 		_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		if controls_visible:
+			get_tree().create_timer(HELP_AUTO_HIDE).timeout.connect(_auto_hide_help)
 	_day_night = level.get_node_or_null("DayNight")
 	if _day_night:
 		# the old "double-tap anywhere" switch fights with the touch buttons,
@@ -89,7 +101,17 @@ func _hook_level() -> void:
 
 func _process(delta: float) -> void:
 	_time += delta
+	_fit_canvas()
 	_canvas.queue_redraw()
+
+
+## the drawing area fills the screen; upright phones get everything scaled up
+func _fit_canvas() -> void:
+	var v := get_viewport().get_visible_rect().size
+	_k = PORTRAIT_SCALE if v.y > v.x else 1.0
+	_canvas.position = Vector2.ZERO
+	_canvas.scale = Vector2(_k, _k)
+	_canvas.size = v / _k
 
 
 # ------------------------------------------------------------------ layout
@@ -104,27 +126,27 @@ func _joy_home() -> Vector2:
 
 func _jump_pos() -> Vector2:
 	var s := _size()
-	return Vector2(s.x - 170.0, s.y - 190.0)
+	return Vector2(s.x - 170.0, s.y - 190.0) - CORNER_SAFE / _k
 
 
 func _staff_pos() -> Vector2:
 	var s := _size()
-	return Vector2(s.x - 390.0, s.y - 120.0)
+	return Vector2(s.x - 390.0, s.y - 120.0) - CORNER_SAFE / _k
 
 
 func _tail_pos() -> Vector2:
 	var s := _size()
-	return Vector2(s.x - 380.0, s.y - 320.0)
+	return Vector2(s.x - 380.0, s.y - 320.0) - CORNER_SAFE / _k
 
 
 func _beam_pos() -> Vector2:
 	var s := _size()
-	return Vector2(s.x - 170.0, s.y - 410.0)
+	return Vector2(s.x - 170.0, s.y - 410.0) - CORNER_SAFE / _k
 
 
 func _fire_pos() -> Vector2:
 	var s := _size()
-	return Vector2(s.x - 560.0, s.y - 230.0)
+	return Vector2(s.x - 560.0, s.y - 230.0) - CORNER_SAFE / _k
 
 
 func _has_rockets() -> bool:
@@ -289,6 +311,11 @@ func _toggle_help() -> void:
 		_hint.visible = help_visible
 
 
+func _auto_hide_help() -> void:
+	if help_visible:
+		_toggle_help()
+
+
 func _toggle_controls() -> void:
 	controls_visible = not controls_visible
 	if not controls_visible:
@@ -316,9 +343,13 @@ func _toggle_day_night() -> void:
 func _refresh_hint() -> void:
 	if _hint == null:
 		return
-	var t := "BAMBOO FOREST\n"
+	var t := ""
 	if controls_visible:
-		t += "Joystick: walk (push all the way to run)   JUMP (tap twice = double jump)   STAFF   TAIL: spin   FIRE: fireworks   BALL: at 50 bamboo\n"
+		# touch players only need the touch line - keys and gamepad just clutter a phone
+		t += "Joystick: walk (push all the way to run)   JUMP (tap twice = double jump)   STAFF   TAIL: spin   FIRE: fireworks   BALL: at 50 bamboo"
+		_hint.text = t
+		_hint.visible = help_visible
+		return
 	t += "Keys: A/D walk   Shift run   Space jump (twice = double jump)   J staff   K tail spin   G fireworks   Q energy ball (50 bamboo)   Esc settings   H hide help\n"
 	t += "Gamepad: stick walk   A jump   X staff   B tail spin   LB fireworks   Y energy ball   RB run   Start settings   Select hide help"
 	_hint.text = t
